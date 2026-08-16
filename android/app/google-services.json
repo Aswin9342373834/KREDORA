@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1010729164922",
+    "project_id": "kredora-971c6",
+    "storage_bucket": "kredora-971c6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1010729164922:android:57fd4e90fc6ddae4cb5bc3",
+        "android_client_info": {
+          "package_name": "com.kredora.kredora"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDiugfIs9pj9VuZUq2-1HAfaD2f8rmXCME"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
