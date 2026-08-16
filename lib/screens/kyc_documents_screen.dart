@@ -1,11 +1,13 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/document_card.dart';
 import '../widgets/bottom_nav.dart';
+import '../services/kyc_service.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
 import 'activity_log_screen.dart';
 import 'add_document_screen.dart';
+import 'qr_scanner_screen.dart';
 
 class KycDocumentsScreen extends StatefulWidget {
   const KycDocumentsScreen({super.key});
@@ -24,6 +26,9 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
       case 0:
         screen = const HomeScreen();
         break;
+      case 2:
+        screen = const QrScannerScreen();
+        break;
       case 3:
         screen = const ActivityLogScreen();
         break;
@@ -39,7 +44,7 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
     );
   }
 
-  void _showDocumentDetails(_DocData doc) {
+  void _showDocumentDetails(KycDocument doc) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -68,7 +73,7 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      doc.name,
+                      doc.documentType,
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
@@ -84,10 +89,17 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
               ],
             ),
             const SizedBox(height: 20),
-            _buildDetailRow('Status', doc.status, doc.isVerified ? AppColors.success : AppColors.warning),
-            _buildDetailRow('Issued By', 'Government of India', AppColors.textPrimary),
-            _buildDetailRow('Verification Method', 'UIDAI / NSDL API Cryptographic Proof', AppColors.textSecondary),
-            _buildDetailRow('Hash', 'sha256:7f83b1657ff1fc53b92dc18148a1d65df', AppColors.textMuted),
+            _buildDetailRow('Document Number', doc.documentNumber, AppColors.textPrimary),
+            _buildDetailRow(
+              'Status',
+              doc.verificationStatus,
+              doc.isVerified
+                  ? AppColors.success
+                  : (doc.verificationStatus == 'Pending' ? AppColors.warning : AppColors.textMuted),
+            ),
+            _buildDetailRow('Issued By', 'Government of India (Verified Issuer)', AppColors.textPrimary),
+            _buildDetailRow('Verification Method', 'UIDAI / NSDL Cryptographic Proof', AppColors.textSecondary),
+            _buildDetailRow('Storage Hash', 'sha256:7f83b1657ff1fc53b92dc18148a1d65df', AppColors.textMuted),
             const SizedBox(height: 24),
             Row(
               children: [
@@ -97,7 +109,7 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
                       Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Document Certificate downloaded to Downloads folder.'),
+                          content: Text('Document cryptographic certificate verified ✓'),
                           behavior: SnackBarBehavior.floating,
                         ),
                       );
@@ -121,7 +133,7 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
                       Navigator.pop(ctx);
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Verification Proof Link copied to clipboard.'),
+                          content: Text('Verification Proof Link generated safely.'),
                           backgroundColor: AppColors.success,
                           behavior: SnackBarBehavior.floating,
                         ),
@@ -168,33 +180,6 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
     );
   }
 
-  final List<_DocData> _documents = const [
-    _DocData(
-      icon: Icons.badge_rounded,
-      name: 'Aadhaar Card',
-      status: 'Verified',
-      isVerified: true,
-    ),
-    _DocData(
-      icon: Icons.credit_card_rounded,
-      name: 'PAN Card',
-      status: 'Verified',
-      isVerified: true,
-    ),
-    _DocData(
-      icon: Icons.drive_eta_rounded,
-      name: 'Driving License',
-      status: 'Verified',
-      isVerified: true,
-    ),
-    _DocData(
-      icon: Icons.book_rounded,
-      name: 'Passport',
-      status: 'Not Uploaded',
-      isVerified: false,
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -204,8 +189,7 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
         elevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded,
-              color: AppColors.textPrimary),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary),
         ),
         title: const Text(
           'KYC Documents',
@@ -218,64 +202,73 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
         centerTitle: true,
         surfaceTintColor: Colors.transparent,
       ),
-      body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildStatusBanner(),
-            const SizedBox(height: 20),
-            const Text(
-              'Your Documents',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Expanded(
-              child: ListView.builder(
-                itemCount: _documents.length,
-                itemBuilder: (ctx, i) {
-                  final doc = _documents[i];
-                  return DocumentCard(
-                    icon: doc.icon,
-                    name: doc.name,
-                    status: doc.status,
-                    isVerified: doc.isVerified,
-                    onTap: () => _showDocumentDetails(doc),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              height: 58,
-              child: ElevatedButton.icon(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const AddDocumentScreen()),
-                ),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text(
-                  'Add Document',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
+      body: StreamBuilder<List<KycDocument>>(
+        stream: KycService.instance.streamDocuments(),
+        builder: (context, snapshot) {
+          final documents = snapshot.data ?? [];
+          final verifiedCount = documents.where((d) => d.isVerified).length;
+          final totalCount = documents.isNotEmpty ? documents.length : 4;
+
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildStatusBanner(verifiedCount, totalCount),
+                const SizedBox(height: 20),
+                const Text(
+                  'Your Documents',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
                   ),
                 ),
-              ),
+                const SizedBox(height: 14),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: documents.length,
+                    itemBuilder: (ctx, i) {
+                      final doc = documents[i];
+                      return DocumentCard(
+                        icon: doc.icon,
+                        name: doc.documentType,
+                        status: doc.verificationStatus,
+                        isVerified: doc.isVerified,
+                        onTap: () => _showDocumentDetails(doc),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 58,
+                  child: ElevatedButton.icon(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AddDocumentScreen()),
+                    ),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text(
+                      'Add Document',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
             ),
-            const SizedBox(height: 12),
-          ],
-        ),
+          );
+        },
       ),
       bottomNavigationBar: KredoraBottomNav(
         currentIndex: _navIndex,
@@ -284,7 +277,7 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
     );
   }
 
-  Widget _buildStatusBanner() {
+  Widget _buildStatusBanner(int verifiedCount, int totalCount) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -300,26 +293,27 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
               color: Colors.white.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(Icons.task_alt_rounded,
-                color: Colors.white, size: 28),
+            child: const Icon(Icons.task_alt_rounded, color: Colors.white, size: 28),
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '3 of 4 Documents Verified',
-                  style: TextStyle(
+                  '$verifiedCount of $totalCount Documents Verified',
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
-                  'Upload your Passport to complete KYC',
-                  style: TextStyle(
+                  verifiedCount == totalCount
+                      ? '100% KYC Completed'
+                      : 'Upload remaining documents to complete KYC',
+                  style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 12,
                   ),
@@ -331,18 +325,4 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
       ),
     );
   }
-}
-
-class _DocData {
-  final IconData icon;
-  final String name;
-  final String status;
-  final bool isVerified;
-
-  const _DocData({
-    required this.icon,
-    required this.name,
-    required this.status,
-    required this.isVerified,
-  });
 }

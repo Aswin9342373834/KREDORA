@@ -1,6 +1,8 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../widgets/app_colors.dart';
+import '../supabase_service.dart';
+import 'home_screen.dart';
 import 'onboarding_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -31,11 +33,15 @@ class _SplashScreenState extends State<SplashScreen>
     );
     _controller.forward();
 
-    Timer(const Duration(seconds: 3), () {
+    Timer(const Duration(milliseconds: 2200), () {
       if (!mounted) return;
+      final targetScreen = SupabaseService.isLoggedIn
+          ? const HomeScreen()
+          : const OnboardingScreen();
+
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+        MaterialPageRoute(builder: (_) => targetScreen),
       );
     });
   }

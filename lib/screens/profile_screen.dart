@@ -1,6 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/bottom_nav.dart';
+import '../services/profile_service.dart';
 import 'home_screen.dart';
 import 'kyc_documents_screen.dart';
 import 'qr_scanner_screen.dart';
@@ -15,12 +16,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final int _navIndex = 4;
-  String _fullName = 'Aswin M';
-  String _email = 'aswin@example.com';
-  String _phone = '+91 98765 43210';
-  final String _dob = '24 May 2004';
-  final String _gender = 'Male';
-  String _address = 'Chennai, Tamil Nadu, India';
+  bool _isSaving = false;
 
   void _onNavTap(int index) {
     if (index == 4) return;
@@ -47,11 +43,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _openEditProfile() {
-    final nameCtrl = TextEditingController(text: _fullName);
-    final emailCtrl = TextEditingController(text: _email);
-    final phoneCtrl = TextEditingController(text: _phone);
-    final addressCtrl = TextEditingController(text: _address);
+  void _showSnackBar(String msg, Color color) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: color,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  void _openEditProfile(UserProfile profile) {
+    final nameCtrl = TextEditingController(text: profile.fullName);
+    final emailCtrl = TextEditingController(text: profile.email);
+    final phoneCtrl = TextEditingController(text: profile.phone);
+    final addressCtrl = TextEditingController(text: profile.address);
+    final dobCtrl = TextEditingController(text: profile.dateOfBirth);
 
     showModalBottomSheet(
       context: context,
@@ -60,78 +68,97 @@ class _ProfileScreenState extends State<ProfileScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          left: 24,
-          right: 24,
-          top: 24,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Edit Profile',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              _buildEditField('Full Name', nameCtrl),
-              const SizedBox(height: 12),
-              _buildEditField('Email', emailCtrl),
-              const SizedBox(height: 12),
-              _buildEditField('Phone', phoneCtrl),
-              const SizedBox(height: 12),
-              _buildEditField('Address', addressCtrl),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton(
-                  onPressed: () {
-                    setState(() {
-                      _fullName = nameCtrl.text.trim();
-                      _email = emailCtrl.text.trim();
-                      _phone = phoneCtrl.text.trim();
-                      _address = addressCtrl.text.trim();
-                    });
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Profile updated successfully!'),
-                        backgroundColor: AppColors.success,
-                        behavior: SnackBarBehavior.floating,
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) => Padding(
+          padding: EdgeInsets.only(
+            left: 24,
+            right: 24,
+            top: 24,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Edit Profile',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
                       ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
                     ),
-                  ),
-                  child: const Text(
-                    'Save Changes',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _buildEditField('Full Name', nameCtrl),
+                const SizedBox(height: 12),
+                _buildEditField('Email', emailCtrl),
+                const SizedBox(height: 12),
+                _buildEditField('Phone', phoneCtrl),
+                const SizedBox(height: 12),
+                _buildEditField('Date of Birth', dobCtrl),
+                const SizedBox(height: 12),
+                _buildEditField('Address', addressCtrl),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: ElevatedButton(
+                    onPressed: _isSaving
+                        ? null
+                        : () async {
+                            setModalState(() => _isSaving = true);
+                            try {
+                              await ProfileService.instance.updateProfile(
+                                fullName: nameCtrl.text.trim(),
+                                email: emailCtrl.text.trim(),
+                                phone: phoneCtrl.text.trim(),
+                                address: addressCtrl.text.trim(),
+                                dateOfBirth: dobCtrl.text.trim(),
+                              );
+                              if (ctx.mounted) {
+                                Navigator.pop(ctx);
+                              }
+                              _showSnackBar('Profile updated successfully in Supabase!', AppColors.success);
+                            } catch (e) {
+                              _showSnackBar('Error updating profile: $e', AppColors.error);
+                            } finally {
+                              setModalState(() => _isSaving = false);
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: _isSaving
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Save Changes',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -176,49 +203,56 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              _buildTopSection(),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 20),
-                    _buildSectionTitle('Personal Information'),
-                    const SizedBox(height: 12),
-                    _buildInfoCard(),
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton.icon(
-                        onPressed: _openEditProfile,
-                        icon: const Icon(Icons.edit_rounded),
-                        label: const Text(
-                          'Edit Profile',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+        child: StreamBuilder<UserProfile>(
+          stream: ProfileService.instance.streamProfile(),
+          builder: (context, snapshot) {
+            final profile = snapshot.data ?? UserProfile.defaultProfile(null);
+
+            return SingleChildScrollView(
+              child: Column(
+                children: [
+                  _buildTopSection(profile),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 20),
+                        _buildSectionTitle('Personal Information'),
+                        const SizedBox(height: 12),
+                        _buildInfoCard(profile),
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 56,
+                          child: ElevatedButton.icon(
+                            onPressed: () => _openEditProfile(profile),
+                            icon: const Icon(Icons.edit_rounded),
+                            label: const Text(
+                              'Edit Profile',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                            ),
                           ),
                         ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                        ),
-                      ),
+                        const SizedBox(height: 24),
+                      ],
                     ),
-                    const SizedBox(height: 24),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
       ),
       bottomNavigationBar: KredoraBottomNav(
@@ -228,7 +262,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildTopSection() {
+  Widget _buildTopSection(UserProfile profile) {
+    final initials = profile.fullName.isNotEmpty
+        ? profile.fullName
+            .split(' ')
+            .where((e) => e.isNotEmpty)
+            .map((e) => e[0])
+            .take(2)
+            .join()
+        : 'AM';
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
@@ -262,7 +305,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               IconButton(
-                onPressed: _openEditProfile,
+                onPressed: () => _openEditProfile(profile),
                 icon: const Icon(
                   Icons.edit_rounded,
                   color: Colors.white,
@@ -281,7 +324,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             child: Center(
               child: Text(
-                _fullName.isNotEmpty ? _fullName.split(' ').map((e) => e.isNotEmpty ? e[0] : '').take(2).join() : 'AM',
+                initials,
                 style: const TextStyle(
                   fontSize: 30,
                   fontWeight: FontWeight.w800,
@@ -292,7 +335,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            _fullName,
+            profile.fullName,
             style: const TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
@@ -306,14 +349,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
               color: Colors.white.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.verified_rounded, color: Colors.greenAccent, size: 15),
-                SizedBox(width: 5),
+                Icon(
+                  profile.verificationStatus.toLowerCase() == 'verified'
+                      ? Icons.verified_rounded
+                      : Icons.pending_rounded,
+                  color: profile.verificationStatus.toLowerCase() == 'verified'
+                      ? Colors.greenAccent
+                      : Colors.orangeAccent,
+                  size: 15,
+                ),
+                const SizedBox(width: 5),
                 Text(
-                  'Verified',
-                  style: TextStyle(
+                  profile.verificationStatus,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -324,12 +375,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            _email,
+            profile.email,
             style: const TextStyle(color: Colors.white70, fontSize: 13),
           ),
           const SizedBox(height: 2),
           Text(
-            _phone,
+            profile.phone,
             style: const TextStyle(color: Colors.white70, fontSize: 13),
           ),
         ],
@@ -348,12 +399,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildInfoCard() {
+  Widget _buildInfoCard(UserProfile profile) {
     final fields = [
-      _InfoField(label: 'Full Name', value: _fullName, icon: Icons.person_rounded),
-      _InfoField(label: 'Date of Birth', value: _dob, icon: Icons.cake_rounded),
-      _InfoField(label: 'Gender', value: _gender, icon: Icons.wc_rounded),
-      _InfoField(label: 'Address', value: _address, icon: Icons.location_on_rounded),
+      _InfoField(label: 'Full Name', value: profile.fullName, icon: Icons.person_rounded),
+      _InfoField(label: 'Date of Birth', value: profile.dateOfBirth, icon: Icons.cake_rounded),
+      _InfoField(label: 'Gender', value: profile.gender, icon: Icons.wc_rounded),
+      _InfoField(label: 'Address', value: profile.address, icon: Icons.location_on_rounded),
     ];
 
     return Container(
@@ -435,4 +486,3 @@ class _InfoField {
     required this.icon,
   });
 }
-

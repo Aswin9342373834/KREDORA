@@ -1,7 +1,8 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/activity_item.dart';
 import '../widgets/bottom_nav.dart';
+import '../services/activity_service.dart';
 import 'home_screen.dart';
 import 'kyc_documents_screen.dart';
 import 'profile_screen.dart';
@@ -58,7 +59,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
-              children: ['All', 'Security', 'Documents', 'Shares'].map((filter) {
+              children: ['All', 'Security', 'Document', 'Share', 'Profile', 'Login'].map((filter) {
                 final isSelected = _selectedFilter == filter;
                 return ChoiceChip(
                   label: Text(filter),
@@ -80,7 +81,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
     );
   }
 
-  void _showActivityReceipt(_ActivityData activity) {
+  void _showActivityReceipt(ActivityLog activity) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -100,65 +101,24 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Timestamp: ${activity.time}', style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+            Text('Timestamp: ${activity.createdAt.toLocal()}', style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
             const SizedBox(height: 8),
-            Text('Details: ${activity.subtitle.isNotEmpty ? activity.subtitle : "Completed via secure biometric prompt"}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+            Text('Details: ${activity.description.isNotEmpty ? activity.description : "Completed via secure biometric prompt"}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
             const SizedBox(height: 8),
-            const Text('Transaction Hash: 0x8f2a...c391', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
+            Text('Activity Type: ${activity.activityType}', style: const TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            const Text('Zero-Knowledge Audit Hash: 0x8f2a7b...c391', style: TextStyle(color: AppColors.textMuted, fontSize: 12)),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
+            child: const Text('Close', style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ],
       ),
     );
   }
-
-  final List<_ActivityData> _activities = const [
-    _ActivityData(
-      icon: Icons.person_rounded,
-      title: 'Profile Updated',
-      subtitle: 'Name & Address verified',
-      time: '20 May, 10:30 AM',
-      iconColor: AppColors.primary,
-      iconBg: AppColors.surface,
-    ),
-    _ActivityData(
-      icon: Icons.badge_rounded,
-      title: 'Document Added',
-      subtitle: 'Aadhaar Card (UIDAI verified)',
-      time: '18 May, 4:15 PM',
-      iconColor: Color(0xFF0891B2),
-      iconBg: Color(0xFFE0F2FE),
-    ),
-    _ActivityData(
-      icon: Icons.share_rounded,
-      title: 'Identity Shared',
-      subtitle: 'Company XYZ (One-time proof)',
-      time: '17 May, 11:20 AM',
-      iconColor: Color(0xFF059669),
-      iconBg: Color(0xFFD1FAE5),
-    ),
-    _ActivityData(
-      icon: Icons.login_rounded,
-      title: 'Login Successful',
-      subtitle: 'Biometric + OTP authenticated',
-      time: '16 May, 9:45 AM',
-      iconColor: Color(0xFF7C3AED),
-      iconBg: Color(0xFFEDE9FE),
-    ),
-    _ActivityData(
-      icon: Icons.lock_reset_rounded,
-      title: 'Password Changed',
-      subtitle: 'Security credentials renewed',
-      time: '15 May, 7:30 PM',
-      iconColor: Color(0xFFD97706),
-      iconBg: Color(0xFFFEF3C7),
-    ),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -169,8 +129,7 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
         elevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded,
-              color: AppColors.textPrimary),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary),
         ),
         title: const Text(
           'Activity Log',
@@ -185,57 +144,72 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
         actions: [
           IconButton(
             onPressed: _openFilterDialog,
-            icon: const Icon(Icons.filter_list_rounded,
-                color: AppColors.textSecondary),
+            icon: const Icon(Icons.filter_list_rounded, color: AppColors.textSecondary),
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildSummaryBanner(),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      body: StreamBuilder<List<ActivityLog>>(
+        stream: ActivityService.instance.streamActivities(filter: _selectedFilter),
+        builder: (context, snapshot) {
+          final activities = snapshot.data ?? [];
+          final docCount = activities.where((a) => a.activityType.toLowerCase() == 'document').length;
+          final shareCount = activities.where((a) => a.activityType.toLowerCase() == 'share').length;
+
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '$_selectedFilter Activities',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                _buildSummaryBanner(activities.length, docCount, shareCount),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '$_selectedFilter Activities',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _openFilterDialog,
+                      child: Text('Filter: $_selectedFilter', style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (activities.isEmpty)
+                  const Expanded(
+                    child: Center(
+                      child: Text('No activity records found', style: TextStyle(color: AppColors.textMuted)),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: activities.length,
+                      itemBuilder: (ctx, i) {
+                        final a = activities[i];
+                        return GestureDetector(
+                          onTap: () => _showActivityReceipt(a),
+                          child: ActivityItem(
+                            icon: a.icon,
+                            title: a.title,
+                            subtitle: a.description,
+                            time: _formatActivityTime(a.createdAt),
+                            iconColor: a.iconColor,
+                            iconBg: a.iconBg,
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
-                TextButton(
-                  onPressed: _openFilterDialog,
-                  child: Text('Filter: $_selectedFilter', style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
-                ),
               ],
             ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: ListView.builder(
-                itemCount: _activities.length,
-                itemBuilder: (ctx, i) {
-                  final a = _activities[i];
-                  return GestureDetector(
-                    onTap: () => _showActivityReceipt(a),
-                    child: ActivityItem(
-                      icon: a.icon,
-                      title: a.title,
-                      subtitle: a.subtitle,
-                      time: a.time,
-                      iconColor: a.iconColor,
-                      iconBg: a.iconBg,
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
       bottomNavigationBar: KredoraBottomNav(
         currentIndex: _navIndex,
@@ -244,7 +218,18 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
     );
   }
 
-  Widget _buildSummaryBanner() {
+  String _formatActivityTime(DateTime dt) {
+    final diff = DateTime.now().difference(dt);
+    if (diff.inMinutes < 60) {
+      return '${diff.inMinutes.clamp(1, 60)}m ago';
+    } else if (diff.inHours < 24) {
+      return '${diff.inHours}h ago';
+    } else {
+      return '${dt.day}/${dt.month} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    }
+  }
+
+  Widget _buildSummaryBanner(int total, int docs, int shares) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -262,11 +247,11 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _buildStatItem('12', 'This Month'),
+          _buildStatItem('$total', 'Total Events'),
           _buildDivider(),
-          _buildStatItem('3', 'Documents'),
+          _buildStatItem('$docs', 'Documents'),
           _buildDivider(),
-          _buildStatItem('5', 'Shares'),
+          _buildStatItem('$shares', 'Shares'),
         ],
       ),
     );
@@ -302,22 +287,4 @@ class _ActivityLogScreenState extends State<ActivityLogScreen> {
       color: AppColors.divider,
     );
   }
-}
-
-class _ActivityData {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String time;
-  final Color iconColor;
-  final Color iconBg;
-
-  const _ActivityData({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.time,
-    required this.iconColor,
-    required this.iconBg,
-  });
 }

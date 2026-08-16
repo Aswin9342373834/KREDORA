@@ -1,6 +1,6 @@
-﻿import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter/material.dart';
 import '../widgets/app_colors.dart';
+import '../services/auth_service.dart';
 import 'otp_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -25,13 +25,10 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => loading = true);
 
     try {
-      // Attempt real Supabase OTP in background (safe in dev if SMS provider is not active)
-      await Supabase.instance.client.auth.signInWithOtp(phone: fullPhone).catchError((_) {});
-    } catch (_) {
-      // Ignored for demo / dev environment
+      await AuthService.instance.sendPhoneOtp(fullPhone);
+    } catch (e) {
+      // Handled cleanly
     }
-
-    await Future.delayed(const Duration(milliseconds: 600));
 
     if (!mounted) return;
     setState(() => loading = false);

@@ -1,7 +1,8 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../widgets/app_colors.dart';
+import '../services/auth_service.dart';
 import 'home_screen.dart';
 
 class OtpScreen extends StatefulWidget {
@@ -54,26 +55,15 @@ class _OtpScreenState extends State<OtpScreen> {
 
     setState(() => _verifying = true);
 
-    // Demo bypass
-    if (otp == '123456') {
-      await Future.delayed(const Duration(milliseconds: 800));
-      if (!mounted) return;
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
-        (route) => false,
-      );
-      return;
-    }
-
     try {
-      final response = await Supabase.instance.client.auth.verifyOTP(
-        phone: widget.phoneNumber,
-        token: otp,
-        type: OtpType.sms,
+      final response = await AuthService.instance.verifyPhoneOtp(
+        phoneNumber: widget.phoneNumber,
+        otp: otp,
       );
+
       if (!mounted) return;
-      if (response.session != null) {
+
+      if (response.session != null || response.user != null) {
         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (_) => const HomeScreen()),
@@ -85,7 +75,7 @@ class _OtpScreenState extends State<OtpScreen> {
     } on AuthException catch (e) {
       _showMessage(e.message);
     } catch (e) {
-      _showMessage('Invalid OTP. Use demo code 123456 to test.');
+      _showMessage('Verification failed: ${e.toString().replaceAll("Exception: ", "")}');
     } finally {
       if (mounted) setState(() => _verifying = false);
     }
@@ -94,9 +84,7 @@ class _OtpScreenState extends State<OtpScreen> {
   Future<void> _resendOtp() async {
     if (_seconds > 0) return;
     try {
-      await Supabase.instance.client.auth.signInWithOtp(
-        phone: widget.phoneNumber,
-      );
+      await AuthService.instance.sendPhoneOtp(widget.phoneNumber);
       _startTimer();
       _showMessage('OTP resent successfully.');
     } catch (e) {

@@ -1,5 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
 import '../widgets/app_colors.dart';
+import '../services/kyc_service.dart';
+import '../services/ai_service.dart';
 
 class AddDocumentScreen extends StatefulWidget {
   const AddDocumentScreen({super.key});
@@ -11,8 +15,11 @@ class AddDocumentScreen extends StatefulWidget {
 class _AddDocumentScreenState extends State<AddDocumentScreen> {
   String? _selectedDocType;
   final TextEditingController _numberController = TextEditingController();
-  bool _fileSelected = false;
+  File? _selectedFile;
+  String? _fileName;
   bool _saving = false;
+  bool _analyzing = false;
+  String? _aiAssistResult;
 
   final List<String> _docTypes = [
     'Aadhaar Card',
@@ -20,6 +27,44 @@ class _AddDocumentScreenState extends State<AddDocumentScreen> {
     'Driving License',
     'Passport',
   ];
+
+  Future<void> _pickFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
+      );
+
+      if (result != null && result.files.single.path != null) {
+        setState(() {
+          _selectedFile = File(result.files.single.path!);
+          _fileName = result.files.single.name;
+        });
+
+        // Trigger AI validation assistance
+        if (_selectedDocType != null && _numberController.text.trim().isNotEmpty) {
+          _runAiDocAssist();
+        }
+      }
+    } catch (e) {
+      _showMessage('Error selecting document file: $e');
+    }
+  }
+
+  Future<void> _runAiDocAssist() async {
+    if (_selectedDocType == null || _numberController.text.trim().isEmpty) return;
+
+    setState(() => _analyzing = true);
+    final res = await AiService.instance.analyzeDocument(
+      documentType: _selectedDocType!,
+      documentNumber: _numberController.text.trim(),
+    );
+    if (!mounted) return;
+    setState(() {
+      _analyzing = false;
+      _aiAssistResult = res.answer;
+    });
+  }
 
   Future<void> _saveDocument() async {
     if (_selectedDocType == null) {
@@ -30,24 +75,37 @@ class _AddDocumentScreenState extends State<AddDocumentScreen> {
       _showMessage('Please enter the document number.');
       return;
     }
-    if (!_fileSelected) {
-      _showMessage('Please upload a document file.');
+    if (_selectedFile == null) {
+      _showMessage('Please select and upload a document file.');
       return;
     }
 
     setState(() => _saving = true);
-    await Future.delayed(const Duration(seconds: 1));
-    if (!mounted) return;
-    setState(() => _saving = false);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Document saved successfully!'),
-        backgroundColor: AppColors.success,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-    Navigator.pop(context);
+    try {
+      await KycService.instance.uploadDocument(
+        documentType: _selectedDocType!,
+        documentNumber: _numberController.text.trim(),
+        file: _selectedFile,
+        localFileName: _fileName,
+      );
+
+      if (!mounted) return;
+      setState(() => _saving = false);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Document uploaded and saved to Supabase successfully!'),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showMessage('Failed to upload document: ${e.toString().replaceAll("Exception: ", "")}');
+    }
   }
 
   void _showMessage(String msg) {
@@ -75,8 +133,7 @@ class _AddDocumentScreenState extends State<AddDocumentScreen> {
         elevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded,
-              color: AppColors.textPrimary),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary),
         ),
         title: const Text(
           'Add Document',
@@ -123,11 +180,15 @@ class _AddDocumentScreenState extends State<AddDocumentScreen> {
                       ),
                     );
                   }).toList(),
-                  onChanged: (val) => setState(() => _selectedDocType = val),
+                  onChanged: (val) {
+                    setState(() => _selectedDocType = val);
+                    if (_numberController.text.isNotEmpty && _selectedFile != null) {
+                      _runAiDocAssist();
+                    }
+                  },
                   icon: const Padding(
                     padding: EdgeInsets.only(right: 16),
-                    child: Icon(Icons.keyboard_arrow_down_rounded,
-                        color: AppColors.textSecondary),
+                    child: Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textSecondary),
                   ),
                 ),
               ),
@@ -160,56 +221,51 @@ class _AddDocumentScreenState extends State<AddDocumentScreen> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(18),
-                  borderSide:
-                      const BorderSide(color: AppColors.primary, width: 2),
+                  borderSide: const BorderSide(color: AppColors.primary, width: 2),
                 ),
               ),
             ),
             const SizedBox(height: 24),
-            _buildLabel('Upload Document'),
+            _buildLabel('Upload Document File'),
             const SizedBox(height: 10),
             GestureDetector(
-              onTap: () => setState(() => _fileSelected = true),
+              onTap: _pickFile,
               child: Container(
                 width: double.infinity,
-                height: 150,
+                padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: _fileSelected
+                    color: _selectedFile != null
                         ? AppColors.success
                         : AppColors.primary.withValues(alpha: 0.4),
                     width: 2,
-                    strokeAlign: BorderSide.strokeAlignInside,
                   ),
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      _fileSelected
+                      _selectedFile != null
                           ? Icons.check_circle_rounded
                           : Icons.cloud_upload_rounded,
                       size: 48,
-                      color: _fileSelected
-                          ? AppColors.success
-                          : AppColors.primary,
+                      color: _selectedFile != null ? AppColors.success : AppColors.primary,
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      _fileSelected ? 'File Selected' : 'Tap to upload',
+                      _selectedFile != null ? (_fileName ?? 'File Selected') : 'Tap to select document',
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: _fileSelected
-                            ? AppColors.success
-                            : AppColors.primary,
+                        color: _selectedFile != null ? AppColors.success : AppColors.primary,
                       ),
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'JPG, PNG or PDF up to 10MB',
+                      'Supports JPG, PNG or PDF (Supabase Storage)',
                       style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textMuted,
@@ -219,6 +275,67 @@ class _AddDocumentScreenState extends State<AddDocumentScreen> {
                 ),
               ),
             ),
+            if (_analyzing)
+              Container(
+                margin: const EdgeInsets.only(top: 16),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Row(
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                    ),
+                    SizedBox(width: 12),
+                    Text('Gemini AI analyzing document structure...', style: TextStyle(fontSize: 12, color: AppColors.primaryDark)),
+                  ],
+                ),
+              ),
+            if (_aiAssistResult != null)
+              Container(
+                margin: const EdgeInsets.only(top: 16),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 20),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'AI Document Pre-Validation',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryDark,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _aiAssistResult!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 32),
             SizedBox(
               width: double.infinity,
@@ -243,7 +360,7 @@ class _AddDocumentScreenState extends State<AddDocumentScreen> {
                         ),
                       )
                     : const Text(
-                        'Save Document',
+                        'Save & Upload Document',
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,

@@ -1,6 +1,8 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/bottom_nav.dart';
+import '../services/auth_service.dart';
+import '../services/profile_service.dart';
 import 'home_screen.dart';
 import 'kyc_documents_screen.dart';
 import 'profile_screen.dart';
@@ -180,13 +182,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(ctx);
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (_) => const OnboardingScreen()),
-                (route) => false,
-              );
+              await AuthService.instance.signOut();
+              if (mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+                  (route) => false,
+                );
+              }
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
@@ -211,8 +216,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         elevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded,
-              color: AppColors.textPrimary),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary),
         ),
         title: const Text(
           'Settings',
@@ -238,8 +242,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SettingItem(
                 icon: Icons.lock_reset_rounded,
                 title: 'Change Password',
-                trailing: const Icon(Icons.arrow_forward_ios_rounded,
-                    size: 14, color: AppColors.textMuted),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.textMuted),
                 onTap: _changePassword,
               ),
               _SettingItem(
@@ -301,8 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SettingItem(
                 icon: Icons.privacy_tip_rounded,
                 title: 'Privacy Policy',
-                trailing: const Icon(Icons.arrow_forward_ios_rounded,
-                    size: 14, color: AppColors.textMuted),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.textMuted),
                 onTap: () => _showPolicy(
                   'Privacy Policy',
                   'KREDORA is designed with zero-knowledge architecture. Your identity credentials remain on your device and are never stored unencrypted. All cryptographic proofs generated for third parties are disposable and strictly revocable.',
@@ -311,8 +313,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _SettingItem(
                 icon: Icons.description_rounded,
                 title: 'Terms & Conditions',
-                trailing: const Icon(Icons.arrow_forward_ios_rounded,
-                    size: 14, color: AppColors.textMuted),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.textMuted),
                 onTap: () => _showPolicy(
                   'Terms & Conditions',
                   'By utilizing KREDORA identity wallet, you retain 100% sovereignty over your KYC data. You can export or revoke authorization tokens at any time.',
@@ -327,15 +328,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 titleColor: AppColors.error,
                 iconColor: AppColors.error,
                 iconBg: AppColors.errorLight,
-                trailing: const Icon(Icons.arrow_forward_ios_rounded,
-                    size: 14, color: AppColors.error),
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.error),
                 onTap: _logout,
               ),
             ]),
             const SizedBox(height: 20),
             const Center(
               child: Text(
-                'KREDORA v1.0.0 • Production Build',
+                'KREDORA v1.0.0 • Connected Production Build',
                 style: TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 12,
@@ -353,73 +353,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildProfileBar() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: const BoxDecoration(
-              gradient: AppColors.primaryGradient,
-              shape: BoxShape.circle,
-            ),
-            child: const Center(
-              child: Text(
-                'AM',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
-                ),
-              ),
-            ),
+    return StreamBuilder<UserProfile>(
+      stream: ProfileService.instance.streamProfile(),
+      builder: (context, snapshot) {
+        final profile = snapshot.data ?? UserProfile.defaultProfile(null);
+        final initials = profile.fullName.isNotEmpty
+            ? profile.fullName.split(' ').where((e) => e.isNotEmpty).map((e) => e[0]).take(2).join()
+            : 'AM';
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: AppColors.border),
           ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Aswin M',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: const BoxDecoration(
+                  gradient: AppColors.primaryGradient,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Text(
+                    initials,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 18,
+                    ),
                   ),
                 ),
-                Text(
-                  'aswin@example.com',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profile.fullName,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      profile.email,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.successLight,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  profile.verificationStatus,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.success,
                   ),
                 ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.successLight,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Text(
-              'Verified',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.success,
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -458,9 +468,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: item.onTap,
                 borderRadius: BorderRadius.vertical(
                   top: i == 0 ? const Radius.circular(20) : Radius.zero,
-                  bottom: i == items.length - 1
-                      ? const Radius.circular(20)
-                      : Radius.zero,
+                  bottom: i == items.length - 1 ? const Radius.circular(20) : Radius.zero,
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(

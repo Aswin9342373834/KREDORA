@@ -1,13 +1,21 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../widgets/app_colors.dart';
 import '../widgets/quick_access_card.dart';
 import '../widgets/bottom_nav.dart';
+import '../widgets/identity_card.dart';
+import '../widgets/ai_button.dart';
+import '../services/profile_service.dart';
+import '../services/kyc_service.dart';
+import '../services/notification_service.dart';
+import '../services/identity_service.dart';
+import '../services/connectivity_service.dart';
 import 'profile_screen.dart';
 import 'kyc_documents_screen.dart';
 import 'share_identity_screen.dart';
 import 'activity_log_screen.dart';
 import 'settings_screen.dart';
 import 'qr_scanner_screen.dart';
+import 'ai_assistant_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -41,7 +49,9 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
   }
 
-  void _showNotifications() {
+  void _showNotifications(List<AppNotification> notifications) {
+    NotificationService.instance.markAllAsRead();
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -73,34 +83,57 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            _buildNotificationTile(
-              icon: Icons.verified_user_rounded,
-              title: 'Identity Verified',
-              message: 'Your Aadhaar and PAN documents are verified.',
-              time: '10m ago',
-              color: AppColors.success,
-            ),
+            if (notifications.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(
+                  child: Text(
+                    'No new notifications',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                ),
+              )
+            else
+              ...notifications.take(5).map((n) {
+                IconData icon = Icons.notifications_rounded;
+                Color color = AppColors.primary;
+                if (n.type == 'kyc') {
+                  icon = Icons.verified_user_rounded;
+                  color = AppColors.success;
+                } else if (n.type == 'security') {
+                  icon = Icons.security_rounded;
+                  color = AppColors.primary;
+                } else if (n.type == 'share') {
+                  icon = Icons.share_rounded;
+                  color = AppColors.accent;
+                }
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _buildNotificationTile(
+                    icon: icon,
+                    title: n.title,
+                    message: n.message,
+                    time: _formatNotificationTime(n.createdAt),
+                    color: color,
+                  ),
+                );
+              }),
             const SizedBox(height: 12),
-            _buildNotificationTile(
-              icon: Icons.security_rounded,
-              title: 'Security Alert',
-              message: 'Login detected from new device (Android 16).',
-              time: '2h ago',
-              color: AppColors.primary,
-            ),
-            const SizedBox(height: 12),
-            _buildNotificationTile(
-              icon: Icons.share_rounded,
-              title: 'Share Request',
-              message: 'Company XYZ requested view access.',
-              time: '1d ago',
-              color: AppColors.accent,
-            ),
-            const SizedBox(height: 20),
           ],
         ),
       ),
     );
+  }
+
+  String _formatNotificationTime(DateTime dt) {
+    final diff = DateTime.now().difference(dt);
+    if (diff.inMinutes < 60) {
+      return '${diff.inMinutes.clamp(1, 60)}m ago';
+    } else if (diff.inHours < 24) {
+      return '${diff.inHours}h ago';
+    } else {
+      return '${diff.inDays}d ago';
+    }
   }
 
   Widget _buildNotificationTile({
@@ -186,6 +219,8 @@ class _HomeScreenState extends State<HomeScreen> {
             SizedBox(height: 6),
             Text('• Zero-Knowledge Identity Proofs Enabled'),
             SizedBox(height: 6),
+            Text('• Serverless Gemini AI Private Channel'),
+            SizedBox(height: 6),
             Text('• Biometric Vault Protected'),
           ],
         ),
@@ -204,31 +239,72 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 20),
-              _buildHeader(),
-              const SizedBox(height: 20),
-              _buildIdentityCard(),
-              const SizedBox(height: 24),
-              const Text(
-                'Quick Access',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 14),
-              _buildQuickGrid(),
-              const SizedBox(height: 24),
-              _buildSecurityBanner(),
-              const SizedBox(height: 24),
-            ],
-          ),
+        child: StreamBuilder<UserProfile>(
+          stream: ProfileService.instance.streamProfile(),
+          builder: (context, profileSnap) {
+            final profile = profileSnap.data ?? UserProfile.defaultProfile(null);
+
+            return StreamBuilder<List<KycDocument>>(
+              stream: KycService.instance.streamDocuments(),
+              builder: (context, kycSnap) {
+                final docs = kycSnap.data ?? [];
+                final verifiedCount = docs.where((d) => d.isVerified).length;
+                final totalCount = docs.isNotEmpty ? docs.length : 4;
+
+                return StreamBuilder<List<AppNotification>>(
+                  stream: NotificationService.instance.streamNotifications(),
+                  builder: (context, notifSnap) {
+                    final notifications = notifSnap.data ?? [];
+                    final unreadCount = notifications.where((n) => !n.isRead).length;
+
+                    return StreamBuilder<List<IdentityShare>>(
+                      stream: IdentityService.instance.streamShares(),
+                      builder: (context, sharesSnap) {
+                        final shares = sharesSnap.data ?? [];
+                        final activeSharesCount = shares.where((s) => s.isActive).length;
+
+                        return SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildOfflineBanner(),
+                              const SizedBox(height: 16),
+                              _buildHeader(profile.fullName, notifications, unreadCount),
+                              const SizedBox(height: 20),
+                              IdentityCard(profile: profile, activeSharesCount: activeSharesCount),
+                              const SizedBox(height: 18),
+                              _buildKycStatusBanner(verifiedCount, totalCount),
+                              const SizedBox(height: 24),
+                              const Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'Quick Access',
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  AiButton(),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              _buildQuickGrid(),
+                              const SizedBox(height: 24),
+                              _buildSecurityBanner(),
+                              const SizedBox(height: 24),
+                            ],
+                          ),
+                        );
+                      },
+                    );
+                  },
+                );
+              },
+            );
+          },
         ),
       ),
       bottomNavigationBar: KredoraBottomNav(
@@ -238,16 +314,52 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildOfflineBanner() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: ConnectivityService.instance.isOnlineNotifier,
+      builder: (ctx, isOnline, _) {
+        if (isOnline) return const SizedBox.shrink();
+        return Container(
+          margin: const EdgeInsets.only(top: 8, bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFEF3C7),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFF59E0B)),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.wifi_off_rounded, size: 18, color: Color(0xFFB45309)),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  "You're offline. Secure local vault mode active.",
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF92400E),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildHeader(String fullName, List<AppNotification> notifications, int unreadCount) {
+    final firstName = fullName.split(' ').first;
+
     return Row(
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Hello, Aswin 👋',
-                style: TextStyle(
+              Text(
+                'Hello, $firstName 👋',
+                style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
                   color: AppColors.textPrimary,
@@ -255,7 +367,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 3),
               const Text(
-                'Welcome back!',
+                'Welcome back to your wallet',
                 style: TextStyle(
                   fontSize: 14,
                   color: AppColors.textSecondary,
@@ -269,7 +381,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Material(
               color: Colors.transparent,
               child: InkWell(
-                onTap: _showNotifications,
+                onTap: () => _showNotifications(notifications),
                 borderRadius: BorderRadius.circular(14),
                 child: Container(
                   width: 44,
@@ -287,144 +399,90 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            Positioned(
-              right: 8,
-              top: 8,
-              child: Container(
-                width: 9,
-                height: 9,
-                decoration: const BoxDecoration(
-                  color: AppColors.error,
-                  shape: BoxShape.circle,
+            if (unreadCount > 0)
+              Positioned(
+                right: 6,
+                top: 6,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: const BoxDecoration(
+                    color: AppColors.error,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '$unreadCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ],
     );
   }
 
-  Widget _buildIdentityCard() {
+  Widget _buildKycStatusBanner(int verifiedCount, int totalCount) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: AppColors.cardGradient,
-        borderRadius: BorderRadius.circular(24),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.35),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Digital Identity Wallet',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.verified_rounded,
-                        color: Colors.greenAccent, size: 14),
-                    SizedBox(width: 4),
-                    Text(
-                      'Verified',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(Icons.assignment_turned_in_rounded, color: AppColors.primary, size: 24),
           ),
-          const SizedBox(height: 16),
-          const Row(
-            children: [
-              Icon(Icons.shield_rounded, color: Colors.white70, size: 16),
-              SizedBox(width: 8),
-              Text(
-                'Your identity is secure',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 13,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'KYC Completion: $verifiedCount of $totalCount Documents',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  verifiedCount == totalCount
+                      ? 'All documents verified'
+                      : 'Upload remaining documents for 100% verification',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 18),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Aswin M',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'ID: KRD-2024-00192',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.65),
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ),
-              GestureDetector(
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Biometric ID Authenticated ✓'),
-                      backgroundColor: AppColors.success,
-                      behavior: SnackBarBehavior.floating,
-                    ),
-                  );
-                },
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: const Icon(
-                    Icons.fingerprint_rounded,
-                    color: Colors.white,
-                    size: 28,
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            '${((verifiedCount / (totalCount > 0 ? totalCount : 1)) * 100).toInt()}%',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary,
+            ),
           ),
         ],
       ),
@@ -433,6 +491,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildQuickGrid() {
     final items = [
+      _QuickItem(
+        icon: Icons.auto_awesome_rounded,
+        label: 'KREDORA AI',
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const AiAssistantScreen()),
+        ),
+      ),
       _QuickItem(
         icon: Icons.person_rounded,
         label: 'My Profile',
@@ -443,7 +509,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       _QuickItem(
         icon: Icons.assignment_rounded,
-        label: 'KYC Documents',
+        label: 'KYC Docs',
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const KycDocumentsScreen()),
@@ -451,7 +517,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       _QuickItem(
         icon: Icons.share_rounded,
-        label: 'Share Identity',
+        label: 'Share ID',
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const ShareIdentityScreen()),
@@ -463,14 +529,6 @@ class _HomeScreenState extends State<HomeScreen> {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const ActivityLogScreen()),
-        ),
-      ),
-      _QuickItem(
-        icon: Icons.shield_rounded,
-        label: 'Security',
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const SettingsScreen()),
         ),
       ),
       _QuickItem(

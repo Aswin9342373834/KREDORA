@@ -1,6 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'supabase_service.dart';
+import 'services/connectivity_service.dart';
 import 'screens/splash_screen.dart';
 
 Future<void> main() async {
@@ -8,10 +9,8 @@ Future<void> main() async {
 
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
-  await Supabase.initialize(
-    url: 'https://aisrfvmjfzdsrobwzyeq.supabase.co',
-    publishableKey: 'sb_publishable_cyfOTp1_p9sn44lEV1cBaw_viHMn8YM',
-  );
+  await SupabaseService.initialize();
+  await ConnectivityService.instance.init();
 
   runApp(const KredoraApp());
 }
