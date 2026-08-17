@@ -1,25 +1,69 @@
+import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'services/env_config.dart';
-import 'services/auth_service.dart';
 
 class SupabaseService {
   SupabaseService._();
 
-  static SupabaseClient get client => Supabase.instance.client;
+  static SupabaseClient? _customClient;
+  static set customClient(SupabaseClient? c) => _customClient = c;
 
-  static User? get currentUser => client.auth.currentUser ?? AuthService.instance.getCurrentUser();
+  static SupabaseClient get client {
+    if (_customClient != null) return _customClient!;
+    return Supabase.instance.client;
+  }
 
-  static String? get currentUserId => client.auth.currentUser?.id ?? AuthService.instance.currentUserId;
+  static User? get currentUser {
+    try {
+      return client.auth.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
 
-  static bool get isLoggedIn => client.auth.currentSession != null || AuthService.instance.isLoggedIn();
+  static Session? get currentSession {
+    try {
+      return client.auth.currentSession;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String? get currentUserId {
+    try {
+      final fbUser = fb_auth.FirebaseAuth.instance.currentUser;
+      if (fbUser != null) {
+        return fbUser.uid;
+      }
+    } catch (_) {}
+    return currentUser?.id;
+  }
+
+  static bool get isLoggedIn {
+    try {
+      if (fb_auth.FirebaseAuth.instance.currentUser != null) {
+        return true;
+      }
+    } catch (_) {}
+    return currentSession != null;
+  }
 
   static Stream<AuthState> get authStateChanges => client.auth.onAuthStateChange;
 
   static Future<void> initialize() async {
     await EnvConfig.init();
+
+    if (EnvConfig.supabaseUrl.isEmpty) {
+      throw Exception('SUPABASE_URL is missing');
+    }
+
+    if (EnvConfig.supabasePublishableKey.isEmpty) {
+      throw Exception('SUPABASE_PUBLISHABLE_KEY is missing');
+    }
+
     await Supabase.initialize(
       url: EnvConfig.supabaseUrl,
-      publishableKey: EnvConfig.supabaseAnonKey,
+      publishableKey: EnvConfig.supabasePublishableKey,
       authOptions: const FlutterAuthClientOptions(
         authFlowType: AuthFlowType.pkce,
       ),
@@ -27,6 +71,11 @@ class SupabaseService {
   }
 
   static Future<void> signOut() async {
-    await client.auth.signOut();
+    try {
+      await fb_auth.FirebaseAuth.instance.signOut();
+    } catch (_) {}
+    try {
+      await client.auth.signOut();
+    } catch (_) {}
   }
 }

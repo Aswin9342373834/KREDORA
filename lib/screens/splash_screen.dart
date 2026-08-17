@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../widgets/app_colors.dart';
+import '../services/auth_service.dart';
 import '../supabase_service.dart';
 import 'home_screen.dart';
 import 'onboarding_screen.dart';
@@ -17,6 +18,7 @@ class _SplashScreenState extends State<SplashScreen>
   late AnimationController _controller;
   late Animation<double> _scaleAnim;
   late Animation<double> _fadeAnim;
+  Timer? _splashTimer;
 
   @override
   void initState() {
@@ -33,9 +35,9 @@ class _SplashScreenState extends State<SplashScreen>
     );
     _controller.forward();
 
-    Timer(const Duration(milliseconds: 2200), () {
+    _splashTimer = Timer(const Duration(milliseconds: 2200), () {
       if (!mounted) return;
-      final targetScreen = SupabaseService.isLoggedIn
+      final targetScreen = (AuthService.instance.isLoggedIn() || SupabaseService.isLoggedIn)
           ? const HomeScreen()
           : const OnboardingScreen();
 
@@ -48,6 +50,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
+    _splashTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }

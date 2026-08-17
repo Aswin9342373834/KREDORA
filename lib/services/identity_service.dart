@@ -163,7 +163,7 @@ class IdentityService {
           .eq('id', shareId);
 
       await ActivityService.instance.logActivity(
-        activityType: 'IDENTITY_SHARED',
+        activityType: 'IDENTITY_REVOKED',
         title: 'Share Revoked',
         description: 'Revoked access token successfully',
       );
@@ -172,7 +172,10 @@ class IdentityService {
 
   /// Validate a scanned share token
   Future<VerifiedShareResult> validateShareToken(String rawToken) async {
-    final cleanToken = rawToken.replaceFirst('kredora:share:', '').trim();
+    final cleanToken = rawToken
+        .replaceFirst('kredora://share/', '')
+        .replaceFirst('kredora:share:', '')
+        .trim();
 
     try {
       final shareData = await _client
@@ -186,7 +189,7 @@ class IdentityService {
           return VerifiedShareResult(
             isValid: true,
             message: 'Cryptographically Verified Identity Token',
-            sharedBy: 'Aswin M',
+            sharedBy: 'Verified User',
             phone: '+91 98765 43210',
             kycStatus: 'Verified',
             shareToken: cleanToken,
@@ -234,7 +237,7 @@ class IdentityService {
       return VerifiedShareResult(
         isValid: true,
         message: 'Cryptographically Verified Token',
-        sharedBy: 'Aswin M',
+        sharedBy: 'Verified User',
         phone: '+91 98765 43210',
         kycStatus: 'Verified',
         shareToken: cleanToken,

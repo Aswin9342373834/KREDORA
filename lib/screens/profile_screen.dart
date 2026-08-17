@@ -128,9 +128,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               if (ctx.mounted) {
                                 Navigator.pop(ctx);
                               }
-                              _showSnackBar('Profile updated successfully in Supabase!', AppColors.success);
+                              _showSnackBar('Profile updated successfully!', AppColors.success);
                             } catch (e) {
-                              _showSnackBar('Error updating profile: $e', AppColors.error);
+                              final msg = e.toString().replaceAll('Exception: ', '').trim();
+                              _showSnackBar(msg.isNotEmpty ? msg : 'Error updating profile', AppColors.error);
                             } finally {
                               setModalState(() => _isSaving = false);
                             }

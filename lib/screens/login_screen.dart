@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/app_colors.dart';
 import '../services/auth_service.dart';
+import 'home_screen.dart';
 import 'otp_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -15,29 +16,56 @@ class _LoginScreenState extends State<LoginScreen> {
   bool loading = false;
 
   Future<void> sendOtp() async {
-    final phone = phoneController.text.trim();
-    if (phone.length != 10 || !RegExp(r'^[0-9]+$').hasMatch(phone)) {
-      _showMessage('Enter a valid 10-digit mobile number.');
+    final rawInput = phoneController.text.trim();
+    String digitsOnly = rawInput.replaceAll(RegExp(r'[^0-9]'), '');
+
+    if (digitsOnly.startsWith('91') && digitsOnly.length == 12) {
+      digitsOnly = digitsOnly.substring(2);
+    } else if (digitsOnly.startsWith('0') && digitsOnly.length == 11) {
+      digitsOnly = digitsOnly.substring(1);
+    }
+
+    if (digitsOnly.length != 10) {
+      _showMessage('Please enter a valid 10-digit mobile number.');
       return;
     }
 
-    final fullPhone = '+91$phone';
+    final fullPhoneNumber = '+91$digitsOnly';
     setState(() => loading = true);
 
-    try {
-      await AuthService.instance.sendPhoneOtp(fullPhone);
-    } catch (e) {
-      // Handled cleanly
-    }
-
-    if (!mounted) return;
-    setState(() => loading = false);
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => OtpScreen(phoneNumber: fullPhone),
-      ),
+    await AuthService.instance.verifyPhoneNumber(
+      phoneNumber: fullPhoneNumber,
+      onCodeSent: (String verificationId, int? resendToken) {
+        if (!mounted) return;
+        setState(() => loading = false);
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => OtpScreen(
+              phoneNumber: fullPhoneNumber,
+              verificationId: verificationId,
+              resendToken: resendToken,
+            ),
+          ),
+        );
+      },
+      onVerificationFailed: (String errorMessage) {
+        if (!mounted) return;
+        setState(() => loading = false);
+        _showMessage(errorMessage);
+      },
+      onVerificationCompleted: (credential) {
+        if (!mounted) return;
+        setState(() => loading = false);
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+          (route) => false,
+        );
+      },
+      onCodeAutoRetrievalTimeout: (String verificationId) {
+        // Timeout handled cleanly
+      },
     );
   }
 

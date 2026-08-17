@@ -6,7 +6,7 @@ import '../supabase_service.dart';
 class ActivityLog {
   final String id;
   final String userId;
-  final String activityType; // 'LOGIN', 'PROFILE_UPDATED', 'DOCUMENT_ADDED', 'DOCUMENT_VERIFIED', 'IDENTITY_SHARED', 'SECURITY_UPDATED', 'LOGOUT'
+  final String activityType; // 'LOGIN', 'LOGOUT', 'PROFILE_UPDATED', 'DOCUMENT_ADDED', 'DOCUMENT_UPDATED', 'DOCUMENT_DELETED', 'DOCUMENT_VERIFIED', 'IDENTITY_SHARED', 'IDENTITY_REVOKED', 'SECURITY_UPDATED'
   final String title;
   final String description;
   final DateTime createdAt;
@@ -57,11 +57,16 @@ class ActivityLog {
         return Icons.person_rounded;
       case 'DOCUMENT_ADDED':
       case 'DOCUMENT_VERIFIED':
+      case 'DOCUMENT_UPDATED':
       case 'DOCUMENT':
         return Icons.badge_rounded;
+      case 'DOCUMENT_DELETED':
+        return Icons.delete_outline_rounded;
       case 'IDENTITY_SHARED':
       case 'SHARE':
         return Icons.share_rounded;
+      case 'IDENTITY_REVOKED':
+        return Icons.cancel_outlined;
       case 'LOGIN':
         return Icons.login_rounded;
       case 'SECURITY_UPDATED':
@@ -81,16 +86,23 @@ class ActivityLog {
         return const Color(0xFF5B2DB8);
       case 'DOCUMENT_ADDED':
       case 'DOCUMENT_VERIFIED':
+      case 'DOCUMENT_UPDATED':
       case 'DOCUMENT':
         return const Color(0xFF0891B2);
+      case 'DOCUMENT_DELETED':
+        return const Color(0xFFDC2626);
       case 'IDENTITY_SHARED':
       case 'SHARE':
         return const Color(0xFF059669);
+      case 'IDENTITY_REVOKED':
+        return const Color(0xFFE11D48);
       case 'LOGIN':
         return const Color(0xFF7C3AED);
       case 'SECURITY_UPDATED':
       case 'SECURITY':
         return const Color(0xFFD97706);
+      case 'LOGOUT':
+        return const Color(0xFF6B7280);
       default:
         return const Color(0xFF5B2DB8);
     }
@@ -103,16 +115,23 @@ class ActivityLog {
         return const Color(0xFFF4F0FF);
       case 'DOCUMENT_ADDED':
       case 'DOCUMENT_VERIFIED':
+      case 'DOCUMENT_UPDATED':
       case 'DOCUMENT':
         return const Color(0xFFE0F2FE);
+      case 'DOCUMENT_DELETED':
+        return const Color(0xFFFEE2E2);
       case 'IDENTITY_SHARED':
       case 'SHARE':
         return const Color(0xFFD1FAE5);
+      case 'IDENTITY_REVOKED':
+        return const Color(0xFFFFE4E6);
       case 'LOGIN':
         return const Color(0xFFEDE9FE);
       case 'SECURITY_UPDATED':
       case 'SECURITY':
         return const Color(0xFFFEF3C7);
+      case 'LOGOUT':
+        return const Color(0xFFF3F4F6);
       default:
         return const Color(0xFFF4F0FF);
     }

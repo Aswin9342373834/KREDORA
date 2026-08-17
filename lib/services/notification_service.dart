@@ -76,6 +76,7 @@ class NotificationService {
         'message': message,
         'type': type,
         'is_read': false,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
       });
     } catch (_) {}
   }

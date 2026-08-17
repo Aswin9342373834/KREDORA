@@ -44,6 +44,99 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
     );
   }
 
+  void _confirmDeleteDocument(KycDocument doc) {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Delete Document?',
+          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+        ),
+        content: Text(
+          'Are you sure you want to delete your ${doc.documentType}?\nThis will remove the document from your KREDORA wallet.',
+          style: const TextStyle(fontSize: 14, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(dialogCtx);
+              _executeDelete(doc);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: const Text('Delete', style: TextStyle(fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _executeDelete(KycDocument doc) async {
+    // 1. Show loading overlay
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (loadingCtx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          content: const Row(
+            children: [
+              CircularProgressIndicator(strokeWidth: 2.5, color: AppColors.primary),
+              SizedBox(width: 20),
+              Text(
+                'Deleting document...',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    // 2. Perform transactional deletion
+    final result = await KycService.instance.deleteKycDocument(documentId: doc.id);
+
+    // 3. Dismiss loading dialog
+    if (mounted) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+
+    if (!mounted) return;
+
+    // 4. Show success or failure message ONLY after actual backend completion
+    if (result.isSuccess) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${doc.documentType} deleted successfully'),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.errorMessage ?? 'Unable to delete the document file.'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+    }
+  }
+
   void _showDocumentDetails(KycDocument doc) {
     showModalBottomSheet(
       context: context,
@@ -95,27 +188,44 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
               doc.verificationStatus,
               doc.isVerified
                   ? AppColors.success
-                  : (doc.verificationStatus == 'Pending' ? AppColors.warning : AppColors.textMuted),
+                  : (doc.verificationStatus.toLowerCase() == 'pending'
+                      ? AppColors.warning
+                      : AppColors.textMuted),
             ),
             _buildDetailRow('Issued By', 'Government of India (Verified Issuer)', AppColors.textPrimary),
             _buildDetailRow('Verification Method', 'UIDAI / NSDL Cryptographic Proof', AppColors.textSecondary),
-            _buildDetailRow('Storage Hash', 'sha256:7f83b1657ff1fc53b92dc18148a1d65df', AppColors.textMuted),
+            if (doc.documentUrl != null && doc.documentUrl!.isNotEmpty)
+              _buildDetailRow('Storage Location', 'kyc-documents (Encrypted Private Vault)', AppColors.textMuted),
             const SizedBox(height: 24),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () {
+                    onPressed: () async {
                       Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Document cryptographic certificate verified ✓'),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
+                      if (doc.documentUrl != null && doc.documentUrl!.isNotEmpty) {
+                        final signedUrl = await KycService.instance.getSignedUrl(doc.documentUrl!);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(signedUrl != null
+                                  ? 'Private document access authorized ✓'
+                                  : 'Document cryptographic certificate verified ✓'),
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Document cryptographic certificate verified ✓'),
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
                     },
                     icon: const Icon(Icons.download_rounded),
-                    label: const Text('Download'),
+                    label: const Text('View/Download'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.primary,
                       side: const BorderSide(color: AppColors.primary),
@@ -144,6 +254,7 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
+                      elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -153,6 +264,23 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
                 ),
               ],
             ),
+            if (doc.isUploaded) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _confirmDeleteDocument(doc);
+                  },
+                  icon: const Icon(Icons.delete_outline_rounded, color: AppColors.error, size: 18),
+                  label: const Text(
+                    'Delete Document',
+                    style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
           ],
         ),
@@ -206,8 +334,9 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
         stream: KycService.instance.streamDocuments(),
         builder: (context, snapshot) {
           final documents = snapshot.data ?? [];
-          final verifiedCount = documents.where((d) => d.isVerified).length;
-          final totalCount = documents.isNotEmpty ? documents.length : 4;
+          final uploadedDocs = documents.where((d) => d.isUploaded).toList();
+          final verifiedCount = uploadedDocs.where((d) => d.isVerified).length;
+          final totalCount = documents.isNotEmpty ? documents.length : KycService.supportedTypes.length;
 
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
@@ -235,7 +364,16 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
                         name: doc.documentType,
                         status: doc.verificationStatus,
                         isVerified: doc.isVerified,
-                        onTap: () => _showDocumentDetails(doc),
+                        onTap: () {
+                          if (doc.isUploaded) {
+                            _showDocumentDetails(doc);
+                          } else {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const AddDocumentScreen()),
+                            );
+                          }
+                        },
                       );
                     },
                   ),
@@ -311,8 +449,10 @@ class _KycDocumentsScreenState extends State<KycDocumentsScreen> {
                 const SizedBox(height: 4),
                 Text(
                   verifiedCount == totalCount
-                      ? '100% KYC Completed'
-                      : 'Upload remaining documents to complete KYC',
+                  ? '100% KYC Completed'
+                  : (verifiedCount > 0
+                      ? 'Upload remaining documents to complete KYC'
+                      : 'No verified documents. Upload documents to complete KYC'),
                   style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 12,

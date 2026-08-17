@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 import 'supabase_service.dart';
 import 'services/connectivity_service.dart';
 import 'screens/splash_screen.dart';
@@ -9,6 +11,9 @@ Future<void> main() async {
 
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
 
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
   await SupabaseService.initialize();
   await ConnectivityService.instance.init();
 

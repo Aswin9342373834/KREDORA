@@ -1,14 +1,20 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../widgets/app_colors.dart';
 import '../services/auth_service.dart';
 import 'home_screen.dart';
 
 class OtpScreen extends StatefulWidget {
   final String phoneNumber;
+  final String verificationId;
+  final int? resendToken;
 
-  const OtpScreen({super.key, required this.phoneNumber});
+  const OtpScreen({
+    super.key,
+    required this.phoneNumber,
+    required this.verificationId,
+    this.resendToken,
+  });
 
   @override
   State<OtpScreen> createState() => _OtpScreenState();
@@ -19,19 +25,32 @@ class _OtpScreenState extends State<OtpScreen> {
       List.generate(6, (_) => TextEditingController());
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
 
+  late String _currentVerificationId;
+  int? _currentResendToken;
+
   bool _verifying = false;
-  int _seconds = 60;
+  bool _resending = false;
+  int _seconds = 30;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
+    _currentVerificationId = widget.verificationId;
+    _currentResendToken = widget.resendToken;
     _startTimer();
+
+    // Auto-focus on first OTP input field
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _focusNodes.isNotEmpty) {
+        _focusNodes[0].requestFocus();
+      }
+    });
   }
 
   void _startTimer() {
     _timer?.cancel();
-    setState(() => _seconds = 60);
+    setState(() => _seconds = 30);
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return;
       if (_seconds <= 1) {
@@ -56,41 +75,66 @@ class _OtpScreenState extends State<OtpScreen> {
     setState(() => _verifying = true);
 
     try {
-      final response = await AuthService.instance.verifyPhoneOtp(
-        phoneNumber: widget.phoneNumber,
+      final userCredential = await AuthService.instance.verifyPhoneOtp(
+        verificationId: _currentVerificationId,
         otp: otp,
+        phoneNumber: widget.phoneNumber,
       );
 
       if (!mounted) return;
 
-      if (response.session != null || response.user != null) {
+      if (userCredential.user != null) {
         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (_) => const HomeScreen()),
           (route) => false,
         );
       } else {
-        _showMessage('Verification failed. Use demo OTP 123456.');
+        _showMessage('Verification failed. Please check the code and try again.');
       }
-    } on AuthException catch (e) {
-      _showMessage(e.message);
     } catch (e) {
-      _showMessage('Verification failed: ${e.toString().replaceAll("Exception: ", "")}');
+      _showMessage(AuthService.getFriendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _verifying = false);
     }
   }
 
   Future<void> _resendOtp() async {
-    if (_seconds > 0) return;
-    try {
-      await AuthService.instance.sendPhoneOtp(widget.phoneNumber);
-      _startTimer();
-      _showMessage('OTP resent successfully.');
-    } catch (e) {
-      _startTimer();
-      _showMessage('OTP resent (demo mode).');
-    }
+    if (_seconds > 0 || _resending) return;
+
+    setState(() => _resending = true);
+
+    await AuthService.instance.verifyPhoneNumber(
+      phoneNumber: widget.phoneNumber,
+      forceResendingToken: _currentResendToken,
+      onCodeSent: (String newVerificationId, int? newResendToken) {
+        if (!mounted) return;
+        setState(() {
+          _currentVerificationId = newVerificationId;
+          _currentResendToken = newResendToken;
+          _resending = false;
+        });
+        _startTimer();
+        _showMessage('A new OTP has been sent to ${widget.phoneNumber}');
+      },
+      onVerificationFailed: (String errorMessage) {
+        if (!mounted) return;
+        setState(() => _resending = false);
+        _showMessage(errorMessage);
+      },
+      onVerificationCompleted: (credential) {
+        if (!mounted) return;
+        setState(() => _resending = false);
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+          (route) => false,
+        );
+      },
+      onCodeAutoRetrievalTimeout: (String verificationId) {
+        _currentVerificationId = verificationId;
+      },
+    );
   }
 
   void _showMessage(String msg) {
@@ -153,16 +197,16 @@ class _OtpScreenState extends State<OtpScreen> {
               ),
               const SizedBox(height: 28),
               const Text(
-                'Verify OTP',
+                'Verify Phone Number',
                 style: TextStyle(
-                  fontSize: 30,
+                  fontSize: 28,
                   fontWeight: FontWeight.w800,
                   color: AppColors.textPrimary,
                 ),
               ),
               const SizedBox(height: 12),
               Text(
-                'Enter the 6-digit code sent to\n${widget.phoneNumber}',
+                'OTP sent to\n${widget.phoneNumber}',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 15,
@@ -247,7 +291,7 @@ class _OtpScreenState extends State<OtpScreen> {
                           ),
                         )
                       : const Text(
-                          'Verify',
+                          'Verify OTP',
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
@@ -257,42 +301,28 @@ class _OtpScreenState extends State<OtpScreen> {
               ),
               const SizedBox(height: 24),
               TextButton(
-                onPressed: _seconds == 0 ? _resendOtp : null,
-                child: Text(
-                  _seconds > 0
-                      ? 'Resend OTP in ${_seconds.toString().padLeft(2, '0')}s'
-                      : 'Resend OTP',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: _seconds == 0
-                        ? AppColors.primary
-                        : AppColors.textMuted,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.info_outline_rounded,
-                        size: 18, color: AppColors.primary),
-                    SizedBox(width: 10),
-                    Text(
-                      'Demo: Use OTP 123456 to test',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppColors.primaryDark,
-                        fontWeight: FontWeight.w600,
+                onPressed: (_seconds == 0 && !_resending) ? _resendOtp : null,
+                child: _resending
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.primary,
+                        ),
+                      )
+                    : Text(
+                        _seconds > 0
+                            ? 'Resend OTP in ${_seconds.toString().padLeft(2, '0')} seconds'
+                            : 'Resend OTP',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: _seconds == 0
+                              ? AppColors.primary
+                              : AppColors.textMuted,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
               ),
             ],
           ),

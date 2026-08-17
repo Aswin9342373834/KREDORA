@@ -9,6 +9,7 @@ import 'profile_screen.dart';
 import 'activity_log_screen.dart';
 import 'qr_scanner_screen.dart';
 import 'onboarding_screen.dart';
+import 'backend_test_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -317,6 +318,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () => _showPolicy(
                   'Terms & Conditions',
                   'By utilizing KREDORA identity wallet, you retain 100% sovereignty over your KYC data. You can export or revoke authorization tokens at any time.',
+                ),
+              ),
+              _SettingItem(
+                icon: Icons.cloud_sync_rounded,
+                title: 'Backend Diagnostics & Test',
+                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.primary),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const BackendTestScreen()),
                 ),
               ),
             ]),
